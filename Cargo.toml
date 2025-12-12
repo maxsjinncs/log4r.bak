@@ -1,0 +1,106 @@
+[package]
+name = "log4r"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.83"
+license = "Apache-2.0"
+description = "A high-performance, cross-platform logging library for Rust based on tracing ecosystem"
+authors = []
+repository = ""
+keywords = ["logging", "tracing", "log4j", "async"]
+categories = ["development-tools::debugging"]
+
+[dependencies]
+# 核心 tracing 生态系统
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-appender = "0.2"
+
+# 异步运行时
+tokio = { version = "1.42", features = ["rt-multi-thread", "sync", "time", "fs", "io-util", "macros"] }
+
+# 无锁队列
+crossbeam-channel = "0.5"
+
+# 时间处理 (不使用 chrono)
+time = { version = "0.3", features = ["formatting", "parsing", "local-offset", "serde", "macros"] }
+
+# 彩色输出 (不使用 colored)
+owo-colors = { version = "4.1", features = ["supports-colors"] }
+
+# 序列化/配置
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.9"
+
+# 错误处理
+thiserror = "2.0"
+
+# 异步 trait
+async-trait = "0.1"
+
+# 文件监控 (热加载)
+notify = "8.2"
+
+# 压缩
+flate2 = "1.0"
+zstd = "0.13"
+
+# 正则表达式
+regex = "1.11"
+
+# 命令行解析
+clap = { version = "4.5", features = ["derive", "color"] }
+
+# 邮件发送 (可选功能)
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"], optional = true }
+
+# Unix TTY 检测 (仅 Unix)
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Linux systemd journal (仅 Linux)
+[target.'cfg(target_os = "linux")'.dependencies]
+libsystemd = "0.7"
+
+# Windows API (仅 Windows)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_EventLog", "Win32_Foundation", "Win32_System_Console", "Win32_System_Registry", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+# 属性测试框架
+proptest = "1.5"
+# 测试工具
+tempfile = "3.14"
+# 性能基准测试框架
+criterion = { version = "0.8", features = ["async_tokio"] }
+
+[features]
+default = []
+full = ["email", "http-api"]
+email = ["dep:lettre"]
+http-api = []
+
+[[example]]
+name = "basic"
+path = "examples/basic.rs"
+
+[[example]]
+name = "async_logging"
+path = "examples/async_logging.rs"
+
+[[example]]
+name = "config_file"
+path = "examples/config_file.rs"
+
+[[example]]
+name = "structured"
+path = "examples/structured.rs"
+
+[[bin]]
+name = "log4r-cli"
+path = "src/bin/log4r-cli/main.rs"
+
+[[bench]]
+name = "throughput"
+harness = false

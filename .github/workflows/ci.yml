@@ -1,0 +1,184 @@
+# GitHub Actions CI/CD 工作流
+# 在 Linux、macOS、Windows 三个平台上验证所有功能
+
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # 代码格式检查
+  fmt:
+    name: 代码格式检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: 检查代码格式
+        run: cargo fmt --all -- --check
+
+  # Clippy 静态分析
+  clippy:
+    name: Clippy 静态分析
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy 检查 (默认功能)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy 检查 (全部功能)
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  # 跨平台测试
+  test:
+    name: 测试 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest
+            platform: macos
+          - os: windows-latest
+            platform: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+
+      - name: 构建 (默认功能)
+        run: cargo build --verbose
+
+      - name: 构建 (全部功能)
+        run: cargo build --all-features --verbose
+
+      - name: 运行单元测试
+        run: cargo test --verbose
+
+      - name: 运行单元测试 (全部功能)
+        run: cargo test --all-features --verbose
+
+      - name: 运行属性测试
+        run: cargo test --test property_tests --verbose
+
+      - name: 运行文档测试
+        run: cargo test --doc --verbose
+
+  # 示例编译验证
+  examples:
+    name: 示例验证 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 编译示例 - basic
+        run: cargo build --example basic
+
+      - name: 编译示例 - async_logging
+        run: cargo build --example async_logging
+
+      - name: 编译示例 - config_file
+        run: cargo build --example config_file
+
+      - name: 编译示例 - structured
+        run: cargo build --example structured
+
+  # CLI 工具验证
+  cli:
+    name: CLI 工具验证 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 构建 CLI 工具
+        run: cargo build --bin log4r-cli
+
+      - name: 验证 CLI 帮助信息
+        run: cargo run --bin log4r-cli -- --help
+
+  # 文档构建
+  docs:
+    name: 文档构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: 构建文档
+        run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  # 最小支持 Rust 版本检查
+  msrv:
+    name: MSRV 检查 (Rust 1.83)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.83"
+      - uses: Swatinem/rust-cache@v2
+      - name: 检查最小支持版本
+        run: cargo check --all-features
+
+  # 安全审计
+  security:
+    name: 安全审计
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  # 代码覆盖率 (仅 Linux)
+  coverage:
+    name: 代码覆盖率
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: 安装 cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+      - name: 生成覆盖率报告
+        run: cargo llvm-cov --all-features --lcov --output-path lcov.info
+      - name: 上传覆盖率到 Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: lcov.info
+          fail_ci_if_error: false
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

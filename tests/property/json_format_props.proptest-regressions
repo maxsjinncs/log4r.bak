@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3deed5e4c6070aea6e7a496468d76fe42503a16ac717ded7ead38a1b1b3f5774 # shrinks to event = LogEvent { timestamp: 2000-01-01 0:00:00.0 +00:00:00, level: Trace, thread_id: ThreadId(3), thread_name: Some("a"), target: "a", message: "", fields: {"a": Float(-3887328265.5195675)}, location: None }
+cc 32d3540a0d3a996a0d65423a054a43b9075bc1d29b88ea5106347697e2524c4b # shrinks to event = LogEvent { timestamp: 2000-01-01 0:00:00.0 +00:00:00, level: Trace, thread_id: ThreadId(5), thread_name: Some("a"), target: "a", message: "", fields: {"a": Float(-1819468287.6956913)}, location: None }
