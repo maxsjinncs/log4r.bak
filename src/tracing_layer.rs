@@ -194,10 +194,9 @@ impl LevelController {
             if module.starts_with(prefix)
                 && (module.len() == prefix.len()
                     || module.as_bytes().get(prefix.len()) == Some(&b':'))
+                && best_match.is_none_or(|(best, _)| prefix.len() > best.len())
             {
-                if best_match.map_or(true, |(best, _)| prefix.len() > best.len()) {
-                    best_match = Some((prefix, level));
-                }
+                best_match = Some((prefix, level));
             }
         }
 
@@ -854,7 +853,7 @@ mod tests {
 
         // 模块级别测试
         assert!(controller.is_enabled("debug_module", Level::Debug));
-        assert!(controller.is_enabled("debug_module", Level::Trace) == false);
+        assert!(!controller.is_enabled("debug_module", Level::Trace));
     }
 
     #[test]

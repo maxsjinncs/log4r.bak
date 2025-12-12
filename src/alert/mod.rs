@@ -329,7 +329,7 @@ impl Condition {
     }
 
     /// 创建 NOT 取反条件
-    pub fn not(condition: Condition) -> Self {
+    pub fn negate(condition: Condition) -> Self {
         Condition::Not(Box::new(condition))
     }
 
@@ -351,7 +351,7 @@ impl Condition {
             Condition::MessageRegex(regex) => regex.is_match(&event.message),
             Condition::FieldExists(field) => event.fields.contains_key(field),
             Condition::FieldEq(field, value) => {
-                event.fields.get(field).map_or(false, |v| value.matches(v))
+                event.fields.get(field).is_some_and(|v| value.matches(v))
             }
             Condition::And(conditions) => conditions.iter().all(|c| c.evaluate(event)),
             Condition::Or(conditions) => conditions.iter().any(|c| c.evaluate(event)),
@@ -442,7 +442,7 @@ pub enum AlertChannel {
 
 impl AlertChannel {
     /// 从字符串解析通知渠道
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "email" => Some(AlertChannel::Email),
             "sms" => Some(AlertChannel::Sms),
@@ -548,7 +548,7 @@ impl ConditionParser {
         if expr.to_uppercase().starts_with("NOT ") {
             let inner = &expr[4..].trim();
             let inner_condition = Self::parse(inner)?;
-            return Ok(Condition::not(inner_condition));
+            return Ok(Condition::negate(inner_condition));
         }
 
         // 处理括号和逻辑组合
@@ -760,7 +760,7 @@ impl AlertRule {
         let channels: Vec<AlertChannel> = config
             .channels
             .iter()
-            .filter_map(|s| AlertChannel::from_str(s))
+            .filter_map(|s| AlertChannel::parse(s))
             .collect();
 
         Ok(AlertRule {
@@ -933,13 +933,13 @@ mod tests {
     }
 
     #[test]
-    fn test_condition_not() {
+    fn test_condition_negate() {
         let event = create_test_event(Level::Info, "test", "message");
 
-        let cond = Condition::not(Condition::level_eq(Level::Error));
+        let cond = Condition::negate(Condition::level_eq(Level::Error));
         assert!(cond.evaluate(&event));
 
-        let cond2 = Condition::not(Condition::level_eq(Level::Info));
+        let cond2 = Condition::negate(Condition::level_eq(Level::Info));
         assert!(!cond2.evaluate(&event));
     }
 
@@ -1180,13 +1180,13 @@ mod tests {
     // ========================================================================
 
     #[test]
-    fn test_alert_channel_from_str() {
-        assert_eq!(AlertChannel::from_str("email"), Some(AlertChannel::Email));
-        assert_eq!(AlertChannel::from_str("EMAIL"), Some(AlertChannel::Email));
-        assert_eq!(AlertChannel::from_str("sms"), Some(AlertChannel::Sms));
-        assert_eq!(AlertChannel::from_str("wechat"), Some(AlertChannel::Wechat));
+    fn test_alert_channel_parse() {
+        assert_eq!(AlertChannel::parse("email"), Some(AlertChannel::Email));
+        assert_eq!(AlertChannel::parse("EMAIL"), Some(AlertChannel::Email));
+        assert_eq!(AlertChannel::parse("sms"), Some(AlertChannel::Sms));
+        assert_eq!(AlertChannel::parse("wechat"), Some(AlertChannel::Wechat));
         assert_eq!(
-            AlertChannel::from_str("custom_channel"),
+            AlertChannel::parse("custom_channel"),
             Some(AlertChannel::Custom("custom_channel".to_string()))
         );
     }

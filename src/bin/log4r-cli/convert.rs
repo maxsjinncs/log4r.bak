@@ -343,8 +343,7 @@ fn parse_log4j_properties(content: &str) -> Result<LogConfig, String> {
                     config.level = level;
                 }
             }
-        } else if key.starts_with("log4j.logger.") {
-            let module_name = &key["log4j.logger.".len()..];
+        } else if let Some(module_name) = key.strip_prefix("log4j.logger.") {
             let parts: Vec<&str> = value.split(',').map(|s| s.trim()).collect();
             if let Some(level_str) = parts.first() {
                 if let Ok(level) = parse_log4j_level(level_str) {
@@ -354,8 +353,7 @@ fn parse_log4j_properties(content: &str) -> Result<LogConfig, String> {
                     });
                 }
             }
-        } else if key.starts_with("log4j.appender.") {
-            let rest = &key["log4j.appender.".len()..];
+        } else if let Some(rest) = key.strip_prefix("log4j.appender.") {
             if let Some((appender_name, prop)) = rest.split_once('.') {
                 appender_configs
                     .entry(appender_name.to_string())
@@ -654,7 +652,7 @@ pub fn serialize_to_toml(config: &LogConfig) -> Result<String, String> {
                         }
                     ));
                 }
-                output.push_str("\n");
+                output.push('\n');
             }
             _ => {}
         }
@@ -756,6 +754,6 @@ log4j.appender.file.File=logs/app.log
 
         let config = parse_log4j_xml(content).unwrap();
         assert_eq!(config.level, Level::Info);
-        assert!(config.appenders.len() >= 1);
+        assert!(!config.appenders.is_empty());
     }
 }

@@ -183,9 +183,12 @@ impl HealthCheckConfig {
 /// 整体健康状态
 ///
 /// 表示系统的整体健康状态。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
 pub enum OverallHealth {
     /// 健康 - 所有组件正常工作
+    #[default]
     Healthy,
     /// 降级 - 部分组件有问题，但系统仍可运行
     Degraded,
@@ -216,12 +219,6 @@ impl OverallHealth {
     }
 }
 
-impl Default for OverallHealth {
-    fn default() -> Self {
-        OverallHealth::Healthy
-    }
-}
-
 impl std::fmt::Display for OverallHealth {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.as_str())
@@ -229,7 +226,9 @@ impl std::fmt::Display for OverallHealth {
 }
 
 /// 组件健康状态
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
 pub enum ComponentHealth {
     /// 健康
     Healthy,
@@ -238,6 +237,7 @@ pub enum ComponentHealth {
     /// 严重
     Critical,
     /// 未知（无法检查）
+    #[default]
     Unknown,
 }
 
@@ -262,12 +262,6 @@ impl ComponentHealth {
             ComponentHealth::Critical => "critical",
             ComponentHealth::Unknown => "unknown",
         }
-    }
-}
-
-impl Default for ComponentHealth {
-    fn default() -> Self {
-        ComponentHealth::Unknown
     }
 }
 

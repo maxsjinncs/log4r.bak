@@ -89,7 +89,7 @@ impl SmallString {
 
     /// 创建空的小字符串
     #[inline]
-    pub const fn new() -> Self {
+    pub const fn empty() -> Self {
         Self {
             data: [0; 23],
             len: 0,
@@ -100,7 +100,7 @@ impl SmallString {
     ///
     /// 如果字符串超过最大长度，将被截断。
     #[inline]
-    pub fn from_str(s: &str) -> Self {
+    pub fn new(s: &str) -> Self {
         let bytes = s.as_bytes();
         let len = bytes.len().min(Self::MAX_LEN);
         let mut data = [0u8; 23];
@@ -133,7 +133,7 @@ impl SmallString {
 
 impl Default for SmallString {
     fn default() -> Self {
-        Self::new()
+        Self::empty()
     }
 }
 
@@ -171,7 +171,7 @@ impl<'a> PartialEq<&'a str> for SmallString {
 
 impl From<&str> for SmallString {
     fn from(s: &str) -> Self {
-        Self::from_str(s)
+        Self::new(s)
     }
 }
 
@@ -324,12 +324,12 @@ mod tests {
 
     #[test]
     fn test_small_string() {
-        let s = SmallString::from_str("hello");
+        let s = SmallString::new("hello");
         assert_eq!(s.as_str(), "hello");
         assert_eq!(s.len(), 5);
         assert!(!s.is_empty());
 
-        let empty = SmallString::new();
+        let empty = SmallString::empty();
         assert!(empty.is_empty());
         assert_eq!(empty.len(), 0);
     }
@@ -337,16 +337,16 @@ mod tests {
     #[test]
     fn test_small_string_truncation() {
         let long = "this is a very long string that exceeds the maximum length";
-        let s = SmallString::from_str(long);
+        let s = SmallString::new(long);
         assert_eq!(s.len(), SmallString::MAX_LEN);
         assert_eq!(s.as_str(), &long[..SmallString::MAX_LEN]);
     }
 
     #[test]
     fn test_small_string_equality() {
-        let s1 = SmallString::from_str("hello");
-        let s2 = SmallString::from_str("hello");
-        let s3 = SmallString::from_str("world");
+        let s1 = SmallString::new("hello");
+        let s2 = SmallString::new("hello");
+        let s3 = SmallString::new("world");
 
         assert_eq!(s1, s2);
         assert_ne!(s1, s3);

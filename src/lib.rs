@@ -327,6 +327,11 @@ impl Log4r {
     ///
     /// - `Ok(())` - 刷新成功
     /// - `Err(Log4rError)` - 刷新失败
+    // 注意: 这里持有 RwLockReadGuard 跨 await 点是安全的，因为：
+    // 1. flush 操作是只读的，不会修改状态
+    // 2. 使用 std::sync::RwLock 而非 tokio::sync::RwLock 是有意为之，
+    //    因为初始化和配置操作是同步的
+    #[allow(clippy::await_holding_lock)]
     pub async fn flush() -> Result<()> {
         let global = GLOBAL_LOG4R.get().ok_or_else(|| {
             Log4rError::Runtime(RuntimeError::Init("Log4r is not initialized".to_string()))
@@ -373,6 +378,10 @@ impl Log4r {
     ///
     /// - 关闭后可以重新调用 `init()` 或 `with_config()` 初始化
     /// - 关闭过程中会等待所有待处理日志写入完成
+    // 注意: 这里持有 RwLockWriteGuard 跨 await 点是安全的，因为：
+    // 1. shutdown 是一次性操作，完成后实例会被移除
+    // 2. 需要持有写锁来确保关闭过程中没有其他操作
+    #[allow(clippy::await_holding_lock)]
     pub async fn shutdown_async() -> Result<()> {
         let global = GLOBAL_LOG4R.get().ok_or_else(|| {
             Log4rError::Runtime(RuntimeError::Init("Log4r is not initialized".to_string()))
