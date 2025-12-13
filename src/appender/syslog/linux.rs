@@ -163,18 +163,23 @@ impl LinuxJournal {
         message: &str,
         event: &LogEvent,
     ) -> Result<(), SyslogError> {
-        use libsystemd::logging::journal_send;
+        use libsystemd::logging::{journal_send, Priority};
+
+        // 将 syslog 优先级转换为 libsystemd Priority
+        let log_priority = match priority {
+            0 => Priority::Emergency,
+            1 => Priority::Alert,
+            2 => Priority::Critical,
+            3 => Priority::Error,
+            4 => Priority::Warning,
+            5 => Priority::Notice,
+            6 => Priority::Info,
+            _ => Priority::Debug,
+        };
 
         // 构建 journal 字段列表
         // 每个字段是 (key, value) 元组
         let mut fields: Vec<(&str, String)> = Vec::with_capacity(8);
-
-        // 必需字段
-        // MESSAGE - 日志消息
-        fields.push(("MESSAGE", message.to_string()));
-
-        // PRIORITY - syslog 优先级
-        fields.push(("PRIORITY", priority.to_string()));
 
         // SYSLOG_IDENTIFIER - 应用标识符
         fields.push(("SYSLOG_IDENTIFIER", self.app_name.clone()));
@@ -209,8 +214,9 @@ impl LinuxJournal {
         // journal_send 接受 IntoIterator<Item = (&str, &str)>
         let field_refs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
 
-        // 调用 journal_send
-        journal_send(field_refs.into_iter())
+        // 调用 journal_send (libsystemd 0.7+ API)
+        // 参数: priority, message, additional_fields
+        journal_send(log_priority, message, field_refs.into_iter())
             .map_err(|e| SyslogError::LinuxJournal(format!("Failed to send to journal: {}", e)))
     }
 
