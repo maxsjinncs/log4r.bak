@@ -120,9 +120,20 @@ impl LinuxJournal {
     ///
     /// # 返回值
     ///
-    /// syslog 优先级值 (LOG_DEBUG=7, LOG_INFO=6, LOG_WARNING=4, LOG_ERR=3, LOG_CRIT=2)
-    fn level_to_priority(level: SyslogLevel) -> i32 {
-        level.to_syslog_priority()
+    /// syslog 优先级值
+    ///
+    /// 返回 libsystemd 提供的 [`Priority`](libsystemd::logging::Priority) 枚举，
+    /// 对应传统的 syslog 常量（Debug=7、Info=6、Warning=4、Error=3、Critical=2）。
+    fn level_to_priority(level: SyslogLevel) -> libsystemd::logging::Priority {
+        use libsystemd::logging::Priority;
+
+        match level {
+            SyslogLevel::Debug => Priority::Debug,
+            SyslogLevel::Info => Priority::Info,
+            SyslogLevel::Warning => Priority::Warning,
+            SyslogLevel::Error => Priority::Error,
+            SyslogLevel::Critical => Priority::Critical,
+        }
     }
 
     /// 写入日志到 systemd journal
@@ -159,7 +170,7 @@ impl LinuxJournal {
     /// 使用 libsystemd crate 的 journal_send 函数发送结构化日志。
     fn send_to_journal(
         &self,
-        priority: i32,
+        priority: libsystemd::logging::Priority,
         message: &str,
         event: &LogEvent,
     ) -> Result<(), SyslogError> {
@@ -167,14 +178,7 @@ impl LinuxJournal {
 
         // 构建 journal 字段列表
         // 每个字段是 (key, value) 元组
-        let mut fields: Vec<(&str, String)> = Vec::with_capacity(8);
-
-        // 必需字段
-        // MESSAGE - 日志消息
-        fields.push(("MESSAGE", message.to_string()));
-
-        // PRIORITY - syslog 优先级
-        fields.push(("PRIORITY", priority.to_string()));
+        let mut fields: Vec<(&str, String)> = Vec::with_capacity(6);
 
         // SYSLOG_IDENTIFIER - 应用标识符
         fields.push(("SYSLOG_IDENTIFIER", self.app_name.clone()));
@@ -210,7 +214,7 @@ impl LinuxJournal {
         let field_refs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
 
         // 调用 journal_send
-        journal_send(field_refs.into_iter())
+        journal_send(priority, message, field_refs.into_iter())
             .map_err(|e| SyslogError::LinuxJournal(format!("Failed to send to journal: {}", e)))
     }
 
@@ -321,11 +325,13 @@ mod tests {
         #[test]
         fn test_level_to_priority() {
             // 测试日志级别到 syslog 优先级的映射
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Debug), 7);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Info), 6);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Warning), 4);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Error), 3);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Critical), 2);
+            use libsystemd::logging::Priority;
+
+            assert_eq!(u8::from(LinuxJournal::level_to_priority(SyslogLevel::Debug)), u8::from(Priority::Debug));
+            assert_eq!(u8::from(LinuxJournal::level_to_priority(SyslogLevel::Info)), u8::from(Priority::Info));
+            assert_eq!(u8::from(LinuxJournal::level_to_priority(SyslogLevel::Warning)), u8::from(Priority::Warning));
+            assert_eq!(u8::from(LinuxJournal::level_to_priority(SyslogLevel::Error)), u8::from(Priority::Error));
+            assert_eq!(u8::from(LinuxJournal::level_to_priority(SyslogLevel::Critical)), u8::from(Priority::Critical));
         }
 
         #[test]

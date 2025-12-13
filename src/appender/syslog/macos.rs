@@ -522,6 +522,9 @@ mod tests {
                     "FATAL: Critical system failure!",
                 );
 
+                let log_type = MacOsConsole::level_to_os_log_type(SyslogLevel::from(event.level));
+                assert_eq!(log_type, ffi::OS_LOG_TYPE_FAULT);
+
                 // 尝试写入 FATAL 事件
                 let result = console.write_sync(&event);
 
