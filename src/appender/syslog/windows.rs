@@ -20,6 +20,7 @@
 //! - C005: 使用 windows-sys 库
 
 use crate::error::SyslogError;
+#[cfg(target_os = "windows")]
 use crate::event::LogEvent;
 
 #[cfg(target_os = "windows")]
