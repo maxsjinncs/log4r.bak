@@ -61,6 +61,20 @@ pub struct LogEvent {
 }
 
 impl LogEvent {
+    /// 获取当前线程信息
+    ///
+    /// 当 `include_name` 为 `true` 时，同时返回线程名称，以减少在不同构造函数中重复的线程查询逻辑。
+    #[inline]
+    fn current_thread_info(include_name: bool) -> (ThreadId, Option<String>) {
+        let thread = std::thread::current();
+        let thread_id = thread.id();
+        let thread_name = include_name
+            .then(|| thread.name().map(|name| name.to_string()))
+            .flatten();
+
+        (thread_id, thread_name)
+    }
+
     /// 创建一个新的日志事件
     ///
     /// 自动获取当前时间戳和线程信息。
@@ -80,11 +94,13 @@ impl LogEvent {
     /// let event = LogEvent::new(Level::Info, "my_app", "Hello, world!");
     /// ```
     pub fn new(level: Level, target: impl Into<String>, message: impl Into<String>) -> Self {
+        let (thread_id, thread_name) = Self::current_thread_info(true);
+
         Self {
             timestamp: OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc()),
             level,
-            thread_id: std::thread::current().id(),
-            thread_name: std::thread::current().name().map(String::from),
+            thread_id,
+            thread_name,
             target: target.into(),
             message: message.into(),
             fields: HashMap::new(),
@@ -112,11 +128,13 @@ impl LogEvent {
     /// ```
     #[inline]
     pub fn new_static(level: Level, target: &'static str, message: String) -> Self {
+        let (thread_id, thread_name) = Self::current_thread_info(true);
+
         Self {
             timestamp: OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc()),
             level,
-            thread_id: std::thread::current().id(),
-            thread_name: std::thread::current().name().map(String::from),
+            thread_id,
+            thread_name,
             target: target.to_string(), // 静态字符串转换开销很小
             message,
             fields: HashMap::new(),
@@ -139,10 +157,12 @@ impl LogEvent {
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
+        let (thread_id, _) = Self::current_thread_info(false);
+
         Self {
             timestamp: OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc()),
             level,
-            thread_id: std::thread::current().id(),
+            thread_id,
             thread_name: None, // 跳过线程名称获取
             target: target.into(),
             message: message.into(),
