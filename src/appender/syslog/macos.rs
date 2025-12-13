@@ -86,8 +86,8 @@ mod ffi {
         pub fn os_log_type_enabled(log: OsLogT, log_type: OsLogTypeT) -> bool;
     }
 
-    /// 获取 __dso_handle（动态共享对象句柄）
-    /// 这是 os_log_impl 需要的参数
+    // 获取 __dso_handle（动态共享对象句柄）
+    // 这是 os_log_impl 需要的参数
     extern "C" {
         #[link_name = "__dso_handle"]
         pub static DSO_HANDLE: *const c_void;
