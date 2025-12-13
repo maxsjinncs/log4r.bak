@@ -390,9 +390,13 @@ impl DiskSpaceInfo {
 
         // 在不同平台上 statvfs 字段类型不同 (Linux: u64, macOS: u32)
         // 统一转换为 u64 以确保跨平台兼容性
+        #[allow(clippy::unnecessary_cast)]
         let block_size = stat.f_frsize as u64;
+        #[allow(clippy::unnecessary_cast)]
         let total_bytes = stat.f_blocks as u64 * block_size;
+        #[allow(clippy::unnecessary_cast)]
         let available_bytes = stat.f_bavail as u64 * block_size;
+        #[allow(clippy::unnecessary_cast)]
         let used_bytes = total_bytes.saturating_sub(stat.f_bfree as u64 * block_size);
 
         let available_percent = if total_bytes > 0 {
