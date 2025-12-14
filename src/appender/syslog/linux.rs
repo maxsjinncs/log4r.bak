@@ -30,9 +30,9 @@ use crate::error::SyslogError;
 
 #[cfg(target_os = "linux")]
 mod platform {
+    use super::super::{PlatformSyslog, SyslogLevel};
     use super::*;
     use crate::event::LogEvent;
-    use super::super::{PlatformSyslog, SyslogLevel};
     use std::sync::atomic::{AtomicBool, Ordering};
 
     /// Linux systemd journal 实现
@@ -142,7 +142,8 @@ mod platform {
                 fields.push(("LOG4R_FIELD", format!("{}={}", field_name, value)));
             }
 
-            let field_refs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            let field_refs: Vec<(&str, &str)> =
+                fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
 
             journal_send(log_priority, message, field_refs.into_iter())
                 .map_err(|e| SyslogError::LinuxJournal(format!("Failed to send to journal: {}", e)))

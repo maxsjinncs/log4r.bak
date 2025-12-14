@@ -30,9 +30,9 @@ use crate::error::SyslogError;
 
 #[cfg(target_os = "macos")]
 mod platform {
+    use super::super::{PlatformSyslog, SyslogLevel};
     use super::*;
     use crate::event::LogEvent;
-    use super::super::{PlatformSyslog, SyslogLevel};
     use oslog::OsLog;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -61,7 +61,6 @@ mod platform {
                 .finish()
         }
     }
-
 
     impl MacOsConsole {
         /// 创建一个新的 macOS Console 实例
@@ -142,10 +141,7 @@ mod platform {
 
             // 添加源码位置
             if let Some(ref location) = event.location {
-                message.push_str(&format!(
-                    " @ {}:{}",
-                    location.file, location.line
-                ));
+                message.push_str(&format!(" @ {}:{}", location.file, location.line));
             }
 
             message
@@ -175,7 +171,6 @@ mod platform {
 
 #[cfg(target_os = "macos")]
 pub use platform::MacOsConsole;
-
 
 // ============================================================================
 // 非 macOS 平台的占位实现
@@ -209,10 +204,10 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     mod macos_tests {
-        use super::*;
-        use crate::level::Level;
-        use crate::event::LogEvent;
         use super::super::super::SyslogLevel;
+        use super::*;
+        use crate::event::LogEvent;
+        use crate::level::Level;
 
         #[test]
         fn test_macos_console_creation() {
