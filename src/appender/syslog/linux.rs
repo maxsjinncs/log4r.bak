@@ -24,270 +24,169 @@
 
 use crate::error::SyslogError;
 
-#[cfg(target_os = "linux")]
-use crate::event::LogEvent;
-
-#[cfg(target_os = "linux")]
-use super::{PlatformSyslog, SyslogLevel};
-
-#[cfg(target_os = "linux")]
-use std::sync::atomic::{AtomicBool, Ordering};
-
 // ============================================================================
 // Linux systemd journal 实现
 // ============================================================================
 
-/// Linux systemd journal 实现
-///
-/// 使用 libsystemd 库写入 systemd journal。
-///
-/// # 线程安全
-///
-/// 此结构体是线程安全的，可以在多线程环境中安全使用。
-/// libsystemd 的 journal API 本身是线程安全的。
-///
-/// # 示例
-///
-/// ```rust,ignore
-/// use log4r::appender::syslog::linux::LinuxJournal;
-///
-/// let journal = LinuxJournal::new("my_app")?;
-/// // 使用 journal 写入日志...
-/// ```
 #[cfg(target_os = "linux")]
-pub struct LinuxJournal {
-    /// 应用名称（用作 SYSLOG_IDENTIFIER）
-    app_name: String,
-    /// 是否已关闭
-    closed: AtomicBool,
-}
+mod platform {
+    use super::*;
+    use crate::event::LogEvent;
+    use super::super::{PlatformSyslog, SyslogLevel};
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(target_os = "linux")]
-impl std::fmt::Debug for LinuxJournal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LinuxJournal")
-            .field("app_name", &self.app_name)
-            .field("closed", &self.closed.load(Ordering::SeqCst))
-            .finish()
+    /// Linux systemd journal 实现
+    ///
+    /// 使用 libsystemd 库写入 systemd journal。
+    ///
+    /// # 线程安全
+    ///
+    /// 此结构体是线程安全的，可以在多线程环境中安全使用。
+    /// libsystemd 的 journal API 本身是线程安全的。
+    pub struct LinuxJournal {
+        /// 应用名称（用作 SYSLOG_IDENTIFIER）
+        app_name: String,
+        /// 是否已关闭
+        closed: AtomicBool,
     }
-}
 
-#[cfg(target_os = "linux")]
-impl LinuxJournal {
-    /// 创建一个新的 Linux Journal 实例
-    ///
-    /// # 参数
-    ///
-    /// * `app_name` - 应用名称，用作 SYSLOG_IDENTIFIER
-    ///
-    /// # 返回值
-    ///
-    /// - `Ok(LinuxJournal)` - 创建成功
-    /// - `Err(SyslogError)` - 创建失败
-    ///
-    /// # 示例
-    ///
-    /// ```rust,ignore
-    /// let journal = LinuxJournal::new("my_app")?;
-    /// ```
-    pub fn new(app_name: impl Into<String>) -> Result<Self, SyslogError> {
-        let app_name = app_name.into();
+    impl std::fmt::Debug for LinuxJournal {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("LinuxJournal")
+                .field("app_name", &self.app_name)
+                .field("closed", &self.closed.load(Ordering::SeqCst))
+                .finish()
+        }
+    }
 
-        // 验证应用名称
-        if app_name.is_empty() {
-            return Err(SyslogError::LinuxJournal(
-                "Application name cannot be empty".to_string(),
-            ));
+    impl LinuxJournal {
+        /// 创建一个新的 Linux Journal 实例
+        pub fn new(app_name: impl Into<String>) -> Result<Self, SyslogError> {
+            let app_name = app_name.into();
+
+            if app_name.is_empty() {
+                return Err(SyslogError::LinuxJournal(
+                    "Application name cannot be empty".to_string(),
+                ));
+            }
+
+            Ok(Self {
+                app_name,
+                closed: AtomicBool::new(false),
+            })
         }
 
-        Ok(Self {
-            app_name,
-            closed: AtomicBool::new(false),
-        })
-    }
-
-    /// 获取应用名称
-    #[inline]
-    pub fn app_name(&self) -> &str {
-        &self.app_name
-    }
-
-    /// 将 log4r 日志级别转换为 syslog 优先级
-    ///
-    /// # 参数
-    ///
-    /// * `level` - 系统日志级别
-    ///
-    /// # 返回值
-    ///
-    /// syslog 优先级值 (LOG_DEBUG=7, LOG_INFO=6, LOG_WARNING=4, LOG_ERR=3, LOG_CRIT=2)
-    fn level_to_priority(level: SyslogLevel) -> i32 {
-        level.to_syslog_priority()
-    }
-
-    /// 写入日志到 systemd journal
-    ///
-    /// # 参数
-    ///
-    /// * `event` - 日志事件
-    ///
-    /// # 返回值
-    ///
-    /// - `Ok(())` - 写入成功
-    /// - `Err(SyslogError)` - 写入失败
-    fn write_journal(&self, event: &LogEvent) -> Result<(), SyslogError> {
-        if self.closed.load(Ordering::SeqCst) {
-            return Err(SyslogError::LinuxJournal(
-                "Journal has been closed".to_string(),
-            ));
+        /// 获取应用名称
+        #[inline]
+        pub fn app_name(&self) -> &str {
+            &self.app_name
         }
 
-        // 获取 syslog 优先级
-        let syslog_level = SyslogLevel::from(event.level);
-        let priority = Self::level_to_priority(syslog_level);
-
-        // 格式化日志消息
-        let message = self.format_message(event);
-
-        // 构建 journal 字段
-        // 使用 libsystemd 的 journal_send 函数
-        self.send_to_journal(priority, &message, event)
-    }
-
-    /// 发送日志到 systemd journal
-    ///
-    /// 使用 libsystemd crate 的 journal_send 函数发送结构化日志。
-    fn send_to_journal(
-        &self,
-        priority: i32,
-        message: &str,
-        event: &LogEvent,
-    ) -> Result<(), SyslogError> {
-        use libsystemd::logging::{journal_send, Priority};
-
-        // 将 syslog 优先级转换为 libsystemd Priority
-        let log_priority = match priority {
-            0 => Priority::Emergency,
-            1 => Priority::Alert,
-            2 => Priority::Critical,
-            3 => Priority::Error,
-            4 => Priority::Warning,
-            5 => Priority::Notice,
-            6 => Priority::Info,
-            _ => Priority::Debug,
-        };
-
-        // 构建 journal 字段列表
-        // 每个字段是 (key, value) 元组
-        let mut fields: Vec<(&str, String)> = Vec::with_capacity(8);
-
-        // SYSLOG_IDENTIFIER - 应用标识符
-        fields.push(("SYSLOG_IDENTIFIER", self.app_name.clone()));
-
-        // LOG4R_LEVEL - log4r 日志级别
-        fields.push(("LOG4R_LEVEL", event.level.as_str().to_uppercase()));
-
-        // LOG4R_TARGET - 目标模块
-        fields.push(("LOG4R_TARGET", event.target.clone()));
-
-        // 线程信息
-        let thread_id = event.thread_identifier();
-        fields.push(("LOG4R_THREAD", thread_id));
-
-        // 源码位置（如果有）
-        if let Some(ref location) = event.location {
-            fields.push(("CODE_FILE", location.file.to_string()));
-            fields.push(("CODE_LINE", location.line.to_string()));
-            fields.push(("CODE_FUNC", location.module_path.to_string()));
+        /// 将 log4r 日志级别转换为 syslog 优先级
+        fn level_to_priority(level: SyslogLevel) -> i32 {
+            level.to_syslog_priority()
         }
 
-        // 添加自定义字段
-        for (key, value) in &event.fields {
-            // 将字段名转换为大写并添加 LOG4R_ 前缀
-            let field_name = format!("LOG4R_{}", key.to_uppercase());
-            // 需要将 field_name 的生命周期延长
-            // 由于 journal_send 需要 &str，我们需要在这里处理
-            fields.push(("LOG4R_FIELD", format!("{}={}", field_name, value)));
+        /// 写入日志到 systemd journal
+        fn write_journal(&self, event: &LogEvent) -> Result<(), SyslogError> {
+            if self.closed.load(Ordering::SeqCst) {
+                return Err(SyslogError::LinuxJournal(
+                    "Journal has been closed".to_string(),
+                ));
+            }
+
+            let syslog_level = SyslogLevel::from(event.level);
+            let priority = Self::level_to_priority(syslog_level);
+            let message = self.format_message(event);
+
+            self.send_to_journal(priority, &message, event)
         }
 
-        // 转换为 journal_send 需要的格式
-        // journal_send 接受 IntoIterator<Item = (&str, &str)>
-        let field_refs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        /// 发送日志到 systemd journal
+        fn send_to_journal(
+            &self,
+            priority: i32,
+            message: &str,
+            event: &LogEvent,
+        ) -> Result<(), SyslogError> {
+            use libsystemd::logging::{journal_send, Priority};
 
-        // 调用 journal_send (libsystemd 0.7+ API)
-        // 参数: priority, message, additional_fields
-        journal_send(log_priority, message, field_refs.into_iter())
-            .map_err(|e| SyslogError::LinuxJournal(format!("Failed to send to journal: {}", e)))
+            let log_priority = match priority {
+                0 => Priority::Emergency,
+                1 => Priority::Alert,
+                2 => Priority::Critical,
+                3 => Priority::Error,
+                4 => Priority::Warning,
+                5 => Priority::Notice,
+                6 => Priority::Info,
+                _ => Priority::Debug,
+            };
+
+            let mut fields: Vec<(&str, String)> = Vec::with_capacity(8);
+
+            fields.push(("SYSLOG_IDENTIFIER", self.app_name.clone()));
+            fields.push(("LOG4R_LEVEL", event.level.as_str().to_uppercase()));
+            fields.push(("LOG4R_TARGET", event.target.clone()));
+
+            let thread_id = event.thread_identifier();
+            fields.push(("LOG4R_THREAD", thread_id));
+
+            if let Some(ref location) = event.location {
+                fields.push(("CODE_FILE", location.file.to_string()));
+                fields.push(("CODE_LINE", location.line.to_string()));
+                fields.push(("CODE_FUNC", location.module_path.to_string()));
+            }
+
+            for (key, value) in &event.fields {
+                let field_name = format!("LOG4R_{}", key.to_uppercase());
+                fields.push(("LOG4R_FIELD", format!("{}={}", field_name, value)));
+            }
+
+            let field_refs: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+
+            journal_send(log_priority, message, field_refs.into_iter())
+                .map_err(|e| SyslogError::LinuxJournal(format!("Failed to send to journal: {}", e)))
+        }
+
+        /// 格式化日志消息
+        fn format_message(&self, event: &LogEvent) -> String {
+            format!(
+                "[{}] {} - {}",
+                event.level.as_str().to_uppercase(),
+                event.target,
+                event.message
+            )
+        }
+
+        /// 检查 systemd journal 是否可用
+        fn check_journal_available() -> bool {
+            std::path::Path::new("/run/systemd/journal/socket").exists()
+        }
     }
 
-    /// 格式化日志消息
-    ///
-    /// 将 LogEvent 格式化为适合 journal 的消息字符串。
-    ///
-    /// # 参数
-    ///
-    /// * `event` - 日志事件
-    ///
-    /// # 返回值
-    ///
-    /// 格式化后的消息字符串
-    fn format_message(&self, event: &LogEvent) -> String {
-        // 格式: [LEVEL] target - message
-        // 时间戳由 journal 自动添加
-        format!(
-            "[{}] {} - {}",
-            event.level.as_str().to_uppercase(),
-            event.target,
-            event.message
-        )
+    impl Drop for LinuxJournal {
+        fn drop(&mut self) {
+            self.closed.store(true, Ordering::SeqCst);
+        }
     }
 
-    /// 检查 systemd journal 是否可用
-    ///
-    /// 通过检查 /run/systemd/journal/socket 是否存在来判断。
-    fn check_journal_available() -> bool {
-        std::path::Path::new("/run/systemd/journal/socket").exists()
+    impl PlatformSyslog for LinuxJournal {
+        fn write_sync(&self, event: &LogEvent) -> Result<(), SyslogError> {
+            self.write_journal(event)
+        }
+
+        fn platform_name(&self) -> &'static str {
+            "Linux systemd journal"
+        }
+
+        fn is_available(&self) -> bool {
+            !self.closed.load(Ordering::SeqCst) && Self::check_journal_available()
+        }
     }
 }
 
 #[cfg(target_os = "linux")]
-impl Drop for LinuxJournal {
-    fn drop(&mut self) {
-        // 标记为已关闭
-        self.closed.store(true, Ordering::SeqCst);
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl PlatformSyslog for LinuxJournal {
-    /// 同步写入系统日志
-    ///
-    /// 将日志事件同步写入 systemd journal。
-    ///
-    /// # 参数
-    ///
-    /// * `event` - 要写入的日志事件
-    ///
-    /// # 返回值
-    ///
-    /// - `Ok(())` - 写入成功
-    /// - `Err(SyslogError)` - 写入失败
-    fn write_sync(&self, event: &LogEvent) -> Result<(), SyslogError> {
-        self.write_journal(event)
-    }
-
-    /// 获取平台名称
-    fn platform_name(&self) -> &'static str {
-        "Linux systemd journal"
-    }
-
-    /// 检查系统日志是否可用
-    ///
-    /// 如果 journal socket 存在且未关闭，则返回 true。
-    fn is_available(&self) -> bool {
-        !self.closed.load(Ordering::SeqCst) && Self::check_journal_available()
-    }
-}
+pub use platform::LinuxJournal;
 
 // ============================================================================
 // 非 Linux 平台的占位实现
