@@ -167,6 +167,132 @@ mod platform {
             !self.closed.load(Ordering::SeqCst)
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::event::{Location, LogEvent, Value};
+        use crate::level::Level;
+
+        #[test]
+        fn test_macos_console_creation() {
+            let result = MacOsConsole::new("log4r_test_app");
+            match result {
+                Ok(console) => {
+                    assert_eq!(console.app_name(), "log4r_test_app");
+                    assert_eq!(console.platform_name(), "macOS Console (os_log)");
+                    assert!(console.is_available());
+                }
+                Err(e) => panic!("MacOsConsole creation failed: {}", e),
+            }
+        }
+
+        #[test]
+        fn test_macos_console_empty_name() {
+            let result = MacOsConsole::new("");
+            assert!(result.is_err());
+            if let Err(SyslogError::MacOsConsole(msg)) = result {
+                assert!(msg.contains("empty"));
+            }
+        }
+
+        #[test]
+        fn test_format_message() {
+            if let Ok(console) = MacOsConsole::new("log4r_test") {
+                let event = LogEvent::new(Level::Error, "my_app::core", "Test error message");
+                let message = console.format_message(&event);
+                assert!(message.contains("[ERROR]"));
+                assert!(message.contains("my_app::core"));
+                assert!(message.contains("Test error message"));
+            }
+        }
+
+        #[test]
+        fn test_write_event() {
+            if let Ok(console) = MacOsConsole::new("log4r_test_write") {
+                let event = LogEvent::new(
+                    Level::Info,
+                    "log4r::test",
+                    "This is a test message from log4r",
+                );
+                let result = console.write_sync(&event);
+                match result {
+                    Ok(()) => println!("Successfully wrote event to macOS Console"),
+                    Err(e) => println!("Write failed: {}", e),
+                }
+            }
+        }
+
+        #[test]
+        fn test_write_fatal_event() {
+            if let Ok(console) = MacOsConsole::new("log4r_fatal_test") {
+                let event = LogEvent::new(
+                    Level::Fatal,
+                    "log4r::critical",
+                    "FATAL: Critical system failure!",
+                );
+                let result = console.write_sync(&event);
+                match result {
+                    Ok(()) => println!("Successfully wrote FATAL event"),
+                    Err(e) => println!("Write failed: {}", e),
+                }
+            }
+        }
+
+        #[test]
+        fn test_write_with_fields() {
+            if let Ok(console) = MacOsConsole::new("log4r_fields_test") {
+                let event = LogEvent::new(Level::Info, "log4r::test", "User action logged")
+                    .with_field("user_id", Value::Int(12345))
+                    .with_field("action", Value::String("login".to_string()));
+                let result = console.write_sync(&event);
+                match result {
+                    Ok(()) => println!("Successfully wrote event with fields"),
+                    Err(e) => println!("Write failed: {}", e),
+                }
+            }
+        }
+
+        #[test]
+        fn test_write_with_location() {
+            if let Ok(console) = MacOsConsole::new("log4r_location_test") {
+                let location = Location::new("src/main.rs", 42, "my_app::main");
+                let event = LogEvent::new(Level::Debug, "log4r::test", "Debug message")
+                    .with_location(location);
+                let result = console.write_sync(&event);
+                match result {
+                    Ok(()) => println!("Successfully wrote event with location"),
+                    Err(e) => println!("Write failed: {}", e),
+                }
+            }
+        }
+
+        #[test]
+        fn test_macos_console_debug() {
+            if let Ok(console) = MacOsConsole::new("log4r_debug_test") {
+                let debug_str = format!("{:?}", console);
+                assert!(debug_str.contains("MacOsConsole"));
+                assert!(debug_str.contains("log4r_debug_test"));
+            }
+        }
+
+        #[test]
+        fn test_syslog_level_mapping() {
+            assert_eq!(SyslogLevel::from(Level::Trace), SyslogLevel::Debug);
+            assert_eq!(SyslogLevel::from(Level::Debug), SyslogLevel::Debug);
+            assert_eq!(SyslogLevel::from(Level::Info), SyslogLevel::Info);
+            assert_eq!(SyslogLevel::from(Level::Warn), SyslogLevel::Warning);
+            assert_eq!(SyslogLevel::from(Level::Error), SyslogLevel::Error);
+            assert_eq!(SyslogLevel::from(Level::Fatal), SyslogLevel::Critical);
+        }
+
+        #[test]
+        fn test_closed_flag() {
+            if let Ok(console) = MacOsConsole::new("log4r_drop_test") {
+                assert!(!console.closed.load(Ordering::SeqCst));
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -195,186 +321,16 @@ impl MacOsConsole {
 }
 
 // ============================================================================
-// 单元测试
+// 非 macOS 平台测试
 // ============================================================================
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "macos")]
-    mod macos_tests {
-        use super::super::super::SyslogLevel;
-        use super::*;
-        use crate::event::LogEvent;
-        use crate::level::Level;
-
-        #[test]
-        fn test_macos_console_creation() {
-            // 测试创建 MacOsConsole 实例
-            let result = MacOsConsole::new("log4r_test_app");
-
-            match result {
-                Ok(console) => {
-                    assert_eq!(console.app_name(), "log4r_test_app");
-                    assert_eq!(console.platform_name(), "macOS Console (os_log)");
-                    assert!(console.is_available());
-                }
-                Err(e) => {
-                    panic!("MacOsConsole creation failed: {}", e);
-                }
-            }
-        }
-
-        #[test]
-        fn test_macos_console_empty_name() {
-            // 测试空应用名应该返回错误
-            let result = MacOsConsole::new("");
-            assert!(result.is_err());
-            if let Err(SyslogError::MacOsConsole(msg)) = result {
-                assert!(msg.contains("empty"));
-            }
-        }
-
-        #[test]
-        fn test_format_message() {
-            if let Ok(console) = MacOsConsole::new("log4r_test") {
-                let event = LogEvent::new(Level::Error, "my_app::core", "Test error message");
-                let message = console.format_message(&event);
-
-                assert!(message.contains("[ERROR]"));
-                assert!(message.contains("my_app::core"));
-                assert!(message.contains("Test error message"));
-            }
-        }
-
-        #[test]
-        fn test_write_event() {
-            // 测试写入事件
-            if let Ok(console) = MacOsConsole::new("log4r_test_write") {
-                let event = LogEvent::new(
-                    Level::Info,
-                    "log4r::test",
-                    "This is a test message from log4r",
-                );
-
-                // 尝试写入事件
-                let result = console.write_sync(&event);
-
-                match result {
-                    Ok(()) => {
-                        println!("Successfully wrote event to macOS Console");
-                        println!(
-                            "View with: log stream --predicate 'subsystem == \"log4r_test_write\"'"
-                        );
-                    }
-                    Err(e) => {
-                        println!("Write failed: {}", e);
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_write_fatal_event() {
-            // 测试写入 FATAL 级别事件
-            if let Ok(console) = MacOsConsole::new("log4r_fatal_test") {
-                let event = LogEvent::new(
-                    Level::Fatal,
-                    "log4r::critical",
-                    "FATAL: Critical system failure!",
-                );
-
-                // 尝试写入 FATAL 事件
-                let result = console.write_sync(&event);
-
-                match result {
-                    Ok(()) => {
-                        println!("Successfully wrote FATAL event to macOS Console");
-                    }
-                    Err(e) => {
-                        println!("Write failed: {}", e);
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_write_with_fields() {
-            // 测试写入带结构化字段的事件
-            if let Ok(console) = MacOsConsole::new("log4r_fields_test") {
-                use crate::event::Value;
-
-                let event = LogEvent::new(Level::Info, "log4r::test", "User action logged")
-                    .with_field("user_id", Value::Int(12345))
-                    .with_field("action", Value::String("login".to_string()));
-
-                let result = console.write_sync(&event);
-
-                match result {
-                    Ok(()) => {
-                        println!("Successfully wrote event with fields to Console");
-                    }
-                    Err(e) => {
-                        println!("Write failed: {}", e);
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_write_with_location() {
-            // 测试写入带源码位置的事件
-            if let Ok(console) = MacOsConsole::new("log4r_location_test") {
-                use crate::event::Location;
-
-                let location = Location::new("src/main.rs", 42, "my_app::main");
-                let event = LogEvent::new(Level::Debug, "log4r::test", "Debug message")
-                    .with_location(location);
-
-                let result = console.write_sync(&event);
-
-                match result {
-                    Ok(()) => {
-                        println!("Successfully wrote event with location to Console");
-                    }
-                    Err(e) => {
-                        println!("Write failed: {}", e);
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_macos_console_debug() {
-            // 测试 Debug trait 实现
-            if let Ok(console) = MacOsConsole::new("log4r_debug_test") {
-                let debug_str = format!("{:?}", console);
-                assert!(debug_str.contains("MacOsConsole"));
-                assert!(debug_str.contains("log4r_debug_test"));
-            }
-        }
-
-        #[test]
-        fn test_syslog_level_mapping() {
-            // 测试日志级别映射
-            assert_eq!(SyslogLevel::from(Level::Trace), SyslogLevel::Debug);
-            assert_eq!(SyslogLevel::from(Level::Debug), SyslogLevel::Debug);
-            assert_eq!(SyslogLevel::from(Level::Info), SyslogLevel::Info);
-            assert_eq!(SyslogLevel::from(Level::Warn), SyslogLevel::Warning);
-            assert_eq!(SyslogLevel::from(Level::Error), SyslogLevel::Error);
-            assert_eq!(SyslogLevel::from(Level::Fatal), SyslogLevel::Critical);
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    mod non_macos_tests {
-        use super::*;
-
-        #[test]
-        fn test_non_macos_returns_unsupported() {
-            let result = MacOsConsole::new("test_app");
-            assert!(matches!(result, Err(SyslogError::Unsupported)));
-        }
+    #[test]
+    fn test_non_macos_returns_unsupported() {
+        let result = MacOsConsole::new("test_app");
+        assert!(matches!(result, Err(SyslogError::Unsupported)));
     }
 }

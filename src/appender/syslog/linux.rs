@@ -184,6 +184,147 @@ mod platform {
             !self.closed.load(Ordering::SeqCst) && Self::check_journal_available()
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::event::{Location, LogEvent, Value};
+        use crate::level::Level;
+
+        #[test]
+        fn test_level_to_priority() {
+            // 测试日志级别到 syslog 优先级的映射
+            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Debug), 7);
+            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Info), 6);
+            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Warning), 4);
+            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Error), 3);
+            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Critical), 2);
+        }
+
+        #[test]
+        fn test_linux_journal_creation() {
+            let result = LinuxJournal::new("log4r_test_app");
+            match result {
+                Ok(journal) => {
+                    assert_eq!(journal.app_name(), "log4r_test_app");
+                    assert_eq!(journal.platform_name(), "Linux systemd journal");
+                }
+                Err(e) => {
+                    println!("LinuxJournal creation failed: {}", e);
+                }
+            }
+        }
+
+        #[test]
+        fn test_linux_journal_empty_name() {
+            let result = LinuxJournal::new("");
+            assert!(result.is_err());
+            if let Err(SyslogError::LinuxJournal(msg)) = result {
+                assert!(msg.contains("empty"));
+            }
+        }
+
+        #[test]
+        fn test_format_message() {
+            if let Ok(journal) = LinuxJournal::new("log4r_test") {
+                let event = LogEvent::new(Level::Error, "my_app::core", "Test error message");
+                let message = journal.format_message(&event);
+                assert!(message.contains("[ERROR]"));
+                assert!(message.contains("my_app::core"));
+                assert!(message.contains("Test error message"));
+            }
+        }
+
+        #[test]
+        fn test_check_journal_available() {
+            let available = LinuxJournal::check_journal_available();
+            println!("Journal available: {}", available);
+        }
+
+        #[test]
+        fn test_write_event() {
+            if let Ok(journal) = LinuxJournal::new("log4r_test_write") {
+                if journal.is_available() {
+                    let event = LogEvent::new(
+                        Level::Info,
+                        "log4r::test",
+                        "This is a test message from log4r",
+                    );
+                    let result = journal.write_sync(&event);
+                    match result {
+                        Ok(()) => println!("Successfully wrote event to systemd journal"),
+                        Err(e) => println!("Write failed: {}", e),
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn test_write_fatal_event() {
+            if let Ok(journal) = LinuxJournal::new("log4r_fatal_test") {
+                if journal.is_available() {
+                    let event = LogEvent::new(
+                        Level::Fatal,
+                        "log4r::critical",
+                        "FATAL: Critical system failure!",
+                    );
+                    let result = journal.write_sync(&event);
+                    match result {
+                        Ok(()) => println!("Successfully wrote FATAL event"),
+                        Err(e) => println!("Write failed: {}", e),
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn test_write_with_fields() {
+            if let Ok(journal) = LinuxJournal::new("log4r_fields_test") {
+                if journal.is_available() {
+                    let event = LogEvent::new(Level::Info, "log4r::test", "User action logged")
+                        .with_field("user_id", Value::Int(12345))
+                        .with_field("action", Value::String("login".to_string()));
+                    let result = journal.write_sync(&event);
+                    match result {
+                        Ok(()) => println!("Successfully wrote event with fields"),
+                        Err(e) => println!("Write failed: {}", e),
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn test_write_with_location() {
+            if let Ok(journal) = LinuxJournal::new("log4r_location_test") {
+                if journal.is_available() {
+                    let location = Location::new("src/main.rs", 42, "my_app::main");
+                    let event = LogEvent::new(Level::Debug, "log4r::test", "Debug message")
+                        .with_location(location);
+                    let result = journal.write_sync(&event);
+                    match result {
+                        Ok(()) => println!("Successfully wrote event with location"),
+                        Err(e) => println!("Write failed: {}", e),
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn test_linux_journal_debug() {
+            if let Ok(journal) = LinuxJournal::new("log4r_debug_test") {
+                let debug_str = format!("{:?}", journal);
+                assert!(debug_str.contains("LinuxJournal"));
+                assert!(debug_str.contains("log4r_debug_test"));
+            }
+        }
+
+        #[test]
+        fn test_closed_flag() {
+            if let Ok(journal) = LinuxJournal::new("log4r_drop_test") {
+                assert!(!journal.closed.load(Ordering::SeqCst));
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -212,213 +353,16 @@ impl LinuxJournal {
 }
 
 // ============================================================================
-// 单元测试
+// 非 Linux 平台测试
 // ============================================================================
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "linux")))]
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
-    mod linux_tests {
-        use super::*;
-        use crate::level::Level;
-
-        #[test]
-        fn test_level_to_priority() {
-            // 测试日志级别到 syslog 优先级的映射
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Debug), 7);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Info), 6);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Warning), 4);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Error), 3);
-            assert_eq!(LinuxJournal::level_to_priority(SyslogLevel::Critical), 2);
-        }
-
-        #[test]
-        fn test_linux_journal_creation() {
-            // 测试创建 LinuxJournal 实例
-            let result = LinuxJournal::new("log4r_test_app");
-
-            match result {
-                Ok(journal) => {
-                    assert_eq!(journal.app_name(), "log4r_test_app");
-                    assert_eq!(journal.platform_name(), "Linux systemd journal");
-                }
-                Err(e) => {
-                    // 如果创建失败，打印错误信息
-                    println!("LinuxJournal creation failed: {}", e);
-                }
-            }
-        }
-
-        #[test]
-        fn test_linux_journal_empty_name() {
-            // 测试空应用名应该返回错误
-            let result = LinuxJournal::new("");
-            assert!(result.is_err());
-            if let Err(SyslogError::LinuxJournal(msg)) = result {
-                assert!(msg.contains("empty"));
-            }
-        }
-
-        #[test]
-        fn test_format_message() {
-            if let Ok(journal) = LinuxJournal::new("log4r_test") {
-                let event = LogEvent::new(Level::Error, "my_app::core", "Test error message");
-                let message = journal.format_message(&event);
-
-                assert!(message.contains("[ERROR]"));
-                assert!(message.contains("my_app::core"));
-                assert!(message.contains("Test error message"));
-            }
-        }
-
-        #[test]
-        fn test_check_journal_available() {
-            // 测试 journal 可用性检查
-            // 在有 systemd 的系统上应该返回 true
-            let available = LinuxJournal::check_journal_available();
-            println!("Journal available: {}", available);
-        }
-
-        #[test]
-        fn test_write_event() {
-            // 测试写入事件
-            // 注意：这个测试需要在有 systemd 的 Linux 系统上运行
-            if let Ok(journal) = LinuxJournal::new("log4r_test_write") {
-                if journal.is_available() {
-                    let event = LogEvent::new(
-                        Level::Info,
-                        "log4r::test",
-                        "This is a test message from log4r",
-                    );
-
-                    // 尝试写入事件
-                    let result = journal.write_sync(&event);
-
-                    match result {
-                        Ok(()) => {
-                            println!("Successfully wrote event to systemd journal");
-                            println!(
-                                "View with: journalctl -t log4r_test_write --since '1 minute ago'"
-                            );
-                        }
-                        Err(e) => {
-                            println!("Write failed: {}", e);
-                        }
-                    }
-                } else {
-                    println!("Journal not available, skipping write test");
-                }
-            }
-        }
-
-        #[test]
-        fn test_write_fatal_event() {
-            // 测试写入 FATAL 级别事件
-            if let Ok(journal) = LinuxJournal::new("log4r_fatal_test") {
-                if journal.is_available() {
-                    let event = LogEvent::new(
-                        Level::Fatal,
-                        "log4r::critical",
-                        "FATAL: Critical system failure!",
-                    );
-
-                    // 尝试写入 FATAL 事件
-                    let result = journal.write_sync(&event);
-
-                    match result {
-                        Ok(()) => {
-                            println!("Successfully wrote FATAL event to systemd journal");
-                        }
-                        Err(e) => {
-                            println!("Write failed: {}", e);
-                        }
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_write_with_fields() {
-            // 测试写入带结构化字段的事件
-            if let Ok(journal) = LinuxJournal::new("log4r_fields_test") {
-                if journal.is_available() {
-                    use crate::event::Value;
-
-                    let event = LogEvent::new(Level::Info, "log4r::test", "User action logged")
-                        .with_field("user_id", Value::Int(12345))
-                        .with_field("action", Value::String("login".to_string()));
-
-                    let result = journal.write_sync(&event);
-
-                    match result {
-                        Ok(()) => {
-                            println!("Successfully wrote event with fields to journal");
-                        }
-                        Err(e) => {
-                            println!("Write failed: {}", e);
-                        }
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_write_with_location() {
-            // 测试写入带源码位置的事件
-            if let Ok(journal) = LinuxJournal::new("log4r_location_test") {
-                if journal.is_available() {
-                    use crate::event::Location;
-
-                    let location = Location::new("src/main.rs", 42, "my_app::main");
-                    let event = LogEvent::new(Level::Debug, "log4r::test", "Debug message")
-                        .with_location(location);
-
-                    let result = journal.write_sync(&event);
-
-                    match result {
-                        Ok(()) => {
-                            println!("Successfully wrote event with location to journal");
-                        }
-                        Err(e) => {
-                            println!("Write failed: {}", e);
-                        }
-                    }
-                }
-            }
-        }
-
-        #[test]
-        fn test_linux_journal_debug() {
-            // 测试 Debug trait 实现
-            if let Ok(journal) = LinuxJournal::new("log4r_debug_test") {
-                let debug_str = format!("{:?}", journal);
-                assert!(debug_str.contains("LinuxJournal"));
-                assert!(debug_str.contains("log4r_debug_test"));
-            }
-        }
-
-        #[test]
-        fn test_write_after_drop() {
-            // 测试 drop 后的行为
-            // 由于 Rust 的所有权系统，我们无法在 drop 后使用对象
-            // 但我们可以测试 closed 标志
-            if let Ok(journal) = LinuxJournal::new("log4r_drop_test") {
-                assert!(!journal.closed.load(Ordering::SeqCst));
-                // drop 会在作用域结束时自动调用
-            }
-        }
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    mod non_linux_tests {
-        use super::*;
-
-        #[test]
-        fn test_non_linux_returns_unsupported() {
-            let result = LinuxJournal::new("test_app");
-            assert!(matches!(result, Err(SyslogError::Unsupported)));
-        }
+    #[test]
+    fn test_non_linux_returns_unsupported() {
+        let result = LinuxJournal::new("test_app");
+        assert!(matches!(result, Err(SyslogError::Unsupported)));
     }
 }
