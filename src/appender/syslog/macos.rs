@@ -104,18 +104,21 @@ mod platform {
         }
 
         /// 发送日志到 os_log
+        ///
+        /// 根据日志级别使用不同的 os_log 方法：
+        /// - Debug -> debug()
+        /// - Info -> info()
+        /// - Warning/Default -> log() (default level)
+        /// - Error -> error()
+        /// - Critical/Fault -> fault()
         fn send_to_oslog(&self, level: SyslogLevel, message: &str) -> Result<(), SyslogError> {
-            use oslog::OsLogType;
-
-            let log_type = match level {
-                SyslogLevel::Debug => OsLogType::Debug,
-                SyslogLevel::Info => OsLogType::Info,
-                SyslogLevel::Warning => OsLogType::Default,
-                SyslogLevel::Error => OsLogType::Error,
-                SyslogLevel::Critical => OsLogType::Fault,
-            };
-
-            self.logger.with_type(log_type).log(message);
+            match level {
+                SyslogLevel::Debug => self.logger.debug(message),
+                SyslogLevel::Info => self.logger.info(message),
+                SyslogLevel::Warning => self.logger.default(message),
+                SyslogLevel::Error => self.logger.error(message),
+                SyslogLevel::Critical => self.logger.fault(message),
+            }
             Ok(())
         }
 
