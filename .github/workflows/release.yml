@@ -102,7 +102,7 @@ jobs:
           cd ../../..
 
       - name: 上传构建产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: log4r-cli-${{ matrix.target }}
           path: log4r-cli-${{ matrix.target }}.${{ matrix.archive }}
