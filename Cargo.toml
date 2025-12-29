@@ -75,7 +75,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_EventLog", "Win32_Fo
 # 属性测试框架
 proptest = "1.5"
 # 测试工具
-tempfile = "3.14"
+tempfile = "3.24"
 # 性能基准测试框架
 criterion = { version = "0.8", features = ["async_tokio"] }
 
