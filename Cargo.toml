@@ -17,7 +17,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
 
 # 异步运行时
-tokio = { version = "1.42", features = ["rt-multi-thread", "sync", "time", "fs", "io-util", "macros"] }
+tokio = { version = "1.49", features = ["rt-multi-thread", "sync", "time", "fs", "io-util", "macros"] }
 
 # 无锁队列
 crossbeam-channel = "0.5"
